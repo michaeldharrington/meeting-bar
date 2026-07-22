@@ -4,15 +4,15 @@
 
 **Goal:** A native macOS menu bar app that shows the next accepted Zoom meeting on the primary Google Calendar as `Title · countdown`, with a dropdown to join.
 
-**Architecture:** Split into two units. `MeetingBarCore` is a pure Swift package (models, Zoom-link extraction, eligibility filter, countdown formatting, PKCE crypto, token-refresh logic) fully testable via `swift test`. `MeetingBar` is a thin Xcode SwiftUI menu bar app target that depends on the core package and adds the OAuth browser flow, Keychain, networking, timers, and `MenuBarExtra` UI.
+**Architecture:** Two Swift Package Manager packages, no Xcode. `MeetingBarCore` is a pure library (models, Zoom-link extraction, eligibility filter, countdown formatting, PKCE crypto, token-refresh logic) fully testable via `swift test`. `MeetingBar` is an app package with a `MeetingBarKit` library (OAuth, Keychain, networking, timers, `MenuBarExtra` UI) and a thin `MeetingBar` executable that launches it. Built and run entirely from the terminal (`swift build` / `swift run` / `swift test`).
 
-**Tech Stack:** Swift, SwiftUI `MenuBarExtra` (macOS 13+), Swift Package Manager + XCTest, CryptoKit, `ASWebAuthenticationSession`, Google Calendar API v3, macOS Keychain.
+**Tech Stack:** Swift, SwiftUI `MenuBarExtra` (macOS 13+), Swift Package Manager + XCTest, CryptoKit, `NSApp.setActivationPolicy(.accessory)` for a Dock-less menu-bar app, OAuth 2.0 PKCE via the system browser + a `Network.framework` loopback listener, Google Calendar API v3, macOS Keychain.
 
 ---
 
 ## File Structure
 
-**Package `MeetingBarCore/` (command-line testable):**
+**Package `MeetingBarCore/` (pure logic, command-line testable):**
 - `Package.swift` — package manifest, one library target + test target.
 - `Sources/MeetingBarCore/RawEvent.swift` — Codable models for the Google events.list response.
 - `Sources/MeetingBarCore/ZoomLinkExtractor.swift` — event → Zoom `URL?`.
@@ -22,14 +22,17 @@
 - `Sources/MeetingBarCore/PKCE.swift` — code verifier/challenge + token-refresh decision.
 - `Tests/MeetingBarCoreTests/*.swift` — one test file per source unit above.
 
-**Xcode app target `MeetingBar/` (built + verified in Xcode):**
-- `MeetingBarApp.swift` — `@main`, `MenuBarExtra` scene, wires ViewModel to UI.
-- `MenuBarViewModel.swift` — owns timers, calls `CalendarClient`, exposes label + dropdown state.
-- `CalendarClient.swift` — builds the API request, decodes `[RawEvent]`.
-- `AuthManager.swift` — PKCE OAuth via `ASWebAuthenticationSession`, uses `TokenStore`.
-- `TokenStore.swift` — `TokenStore` protocol + `KeychainTokenStore`.
-- `Config.swift` — OAuth client ID constant.
-- `Info.plist` — `LSUIElement = YES` (menu-bar-only, no Dock icon).
+**App package `MeetingBar/` (SwiftPM, built + run from the terminal — no Xcode):**
+- `Package.swift` — library target `MeetingBarKit` + executable target `MeetingBar` + test target `MeetingBarKitTests`; depends on `../MeetingBarCore`.
+- `Sources/MeetingBar/main.swift` — the executable entry point: `MeetingBarApp.main()`.
+- `Sources/MeetingBarKit/MeetingBarApp.swift` — the `App` + `MenuBarExtra` scene + `AppDelegate` (sets `.accessory` policy to hide the Dock icon); wires ViewModel to UI.
+- `Sources/MeetingBarKit/MenuBarViewModel.swift` — owns timers, calls `CalendarClient`, exposes label + dropdown state.
+- `Sources/MeetingBarKit/CalendarClient.swift` — builds the API request, decodes `[RawEvent]`.
+- `Sources/MeetingBarKit/AuthManager.swift` — PKCE OAuth via system browser + loopback listener, uses `TokenStore`.
+- `Sources/MeetingBarKit/LoopbackListener.swift` — one-shot local HTTP listener that captures the OAuth redirect `code`.
+- `Sources/MeetingBarKit/TokenStore.swift` — `TokenStore` protocol + `KeychainTokenStore`.
+- `Sources/MeetingBarKit/Config.swift` — OAuth client ID constant.
+- `Tests/MeetingBarKitTests/*.swift` — CalendarClient, MenuBarViewModel, LoopbackListener parsing.
 
 ---
 
@@ -56,7 +59,7 @@ Leave publishing status as **Testing** (no verification review needed for person
 - [ ] **Step 4: Create an OAuth client ID (Desktop app)**
 
 APIs & Services → **Credentials** → Create Credentials → **OAuth client ID** → Application type **Desktop app** → name `meeting-bar-desktop` → Create.
-Copy the **Client ID** (looks like `1234-abc.apps.googleusercontent.com`). A desktop client uses PKCE and needs no secret at runtime.
+Copy the **Client ID** (looks like `1234-abc.apps.googleusercontent.com`). A desktop client uses PKCE + loopback and needs no secret at runtime.
 
 - [ ] **Step 5: Record the client ID for later**
 
@@ -127,6 +130,8 @@ git add MeetingBarCore
 git commit -m "chore: scaffold MeetingBarCore package"
 ```
 
+> **STATUS: DONE.** Package scaffolded, `.gitignore` added, smoke test green.
+
 ---
 
 ## Task 3: RawEvent model + JSON decoding (TDD)
@@ -135,664 +140,178 @@ git commit -m "chore: scaffold MeetingBarCore package"
 - Create: `MeetingBarCore/Sources/MeetingBarCore/RawEvent.swift`
 - Create: `MeetingBarCore/Tests/MeetingBarCoreTests/RawEventTests.swift`
 
-- [ ] **Step 1: Write the failing test**
+Decode the Google Calendar `events.list` response. Uses a decoder with `.iso8601` date strategy (also used by the real client). Adds public memberwise initializers to all structs so later test files can construct events directly.
 
-Create `MeetingBarCore/Tests/MeetingBarCoreTests/RawEventTests.swift`:
+- [ ] **Step 1: Write the failing test** using the JSON fixture + `.iso8601` decoder, asserting decoded fields for a timed event and an all-day event.
+- [ ] **Step 2: Run, confirm FAIL** (`RawEventList` not defined).
+- [ ] **Step 3: Implement** `RawEventList`, `RawEvent`, `EventDate`, `ConferenceData`, `EntryPoint`, `Attendee` (with `self`→`isSelf` CodingKey), all `Decodable` with public memberwise inits defaulting to nil.
+- [ ] **Step 4: Run, confirm PASS**; run full `swift test`.
+- [ ] **Step 5: Commit** `feat: decode Google Calendar events.list into RawEvent`.
 
-```swift
-import XCTest
-@testable import MeetingBarCore
-
-final class RawEventTests: XCTestCase {
-    let json = """
-    {
-      "items": [
-        {
-          "id": "abc",
-          "summary": "Design Review",
-          "status": "confirmed",
-          "start": { "dateTime": "2026-07-21T14:00:00-07:00" },
-          "end": { "dateTime": "2026-07-21T15:00:00-07:00" },
-          "location": "https://acme.zoom.us/j/123",
-          "description": "notes",
-          "conferenceData": {
-            "entryPoints": [
-              { "entryPointType": "video", "uri": "https://acme.zoom.us/j/999" }
-            ]
-          },
-          "attendees": [ { "self": true, "responseStatus": "accepted" } ]
-        },
-        {
-          "id": "allday",
-          "summary": "Vacation",
-          "start": { "date": "2026-07-22" },
-          "end": { "date": "2026-07-23" }
-        }
-      ]
-    }
-    """.data(using: .utf8)!
-
-    func testDecodesEventsList() throws {
-        let list = try JSONDecoder().decode(RawEventList.self, from: json)
-        XCTAssertEqual(list.items.count, 2)
-
-        let first = list.items[0]
-        XCTAssertEqual(first.id, "abc")
-        XCTAssertEqual(first.summary, "Design Review")
-        XCTAssertEqual(first.start.dateTime?.description.isEmpty, false)
-        XCTAssertNil(first.start.date)
-        XCTAssertEqual(first.location, "https://acme.zoom.us/j/123")
-        XCTAssertEqual(first.conferenceData?.entryPoints?.first?.uri, "https://acme.zoom.us/j/999")
-        XCTAssertEqual(first.attendees?.first?.responseStatus, "accepted")
-        XCTAssertEqual(first.attendees?.first?.isSelf, true)
-
-        let second = list.items[1]
-        XCTAssertNil(second.start.dateTime)
-        XCTAssertEqual(second.start.date, "2026-07-22")
-    }
-}
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `cd MeetingBarCore && swift test --filter RawEventTests`
-Expected: FAIL — `RawEventList` not defined.
-
-- [ ] **Step 3: Write the model**
-
-Create `MeetingBarCore/Sources/MeetingBarCore/RawEvent.swift`:
-
-```swift
-import Foundation
-
-public struct RawEventList: Decodable {
-    public let items: [RawEvent]
-}
-
-public struct RawEvent: Decodable {
-    public let id: String
-    public let summary: String?
-    public let status: String?
-    public let start: EventDate
-    public let end: EventDate
-    public let location: String?
-    public let description: String?
-    public let conferenceData: ConferenceData?
-    public let attendees: [Attendee]?
-}
-
-public struct EventDate: Decodable {
-    /// RFC3339 timestamp for timed events; nil for all-day events.
-    public let dateTime: Date?
-    /// "YYYY-MM-DD" for all-day events; nil for timed events.
-    public let date: String?
-}
-
-public struct ConferenceData: Decodable {
-    public let entryPoints: [EntryPoint]?
-}
-
-public struct EntryPoint: Decodable {
-    public let entryPointType: String?
-    public let uri: String?
-}
-
-public struct Attendee: Decodable {
-    public let isSelf: Bool?
-    public let responseStatus: String?
-
-    enum CodingKeys: String, CodingKey {
-        case isSelf = "self"
-        case responseStatus
-    }
-}
-```
-
-- [ ] **Step 4: Run test to verify it passes**
-
-Run: `cd MeetingBarCore && swift test --filter RawEventTests`
-Expected: PASS. (`Date` decodes because we set the decoder strategy in Task 9's client; here `dateTime` decodes via the default ISO parsing only if a strategy is set — so this test uses the default. If the date assertion fails, it is because no strategy is applied: change the test decoder to the one below.)
-
-Note: to decode RFC3339 in the test, replace `JSONDecoder()` in the test with:
-
-```swift
-let decoder = JSONDecoder()
-decoder.dateDecodingStrategy = .iso8601
-let list = try decoder.decode(RawEventList.self, from: json)
-```
-
-Apply that change to the test, re-run, expect PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add MeetingBarCore
-git commit -m "feat: decode Google Calendar events.list into RawEvent"
-```
+> **STATUS: DONE.** 2/2 tests, public inits added (commit `45bff80`).
 
 ---
 
 ## Task 4: ZoomLinkExtractor (TDD)
 
-**Files:**
-- Create: `MeetingBarCore/Sources/MeetingBarCore/ZoomLinkExtractor.swift`
-- Create: `MeetingBarCore/Tests/MeetingBarCoreTests/ZoomLinkExtractorTests.swift`
+- [ ] Precedence conferenceData → location → description; regex `#"https://[a-z0-9.-]*zoom\.us/(?:j|my|w)/[^\s"'<>]+"#` (case-insensitive); accepts `/j/`, `/my/`, `/w/`, rejects non-Zoom. Tests + implementation.
+- [ ] Commit `feat: extract Zoom links from conferenceData, location, description`.
 
-- [ ] **Step 1: Write the failing test**
-
-Create `MeetingBarCore/Tests/MeetingBarCoreTests/ZoomLinkExtractorTests.swift`:
-
-```swift
-import XCTest
-@testable import MeetingBarCore
-
-final class ZoomLinkExtractorTests: XCTestCase {
-    private func event(location: String? = nil,
-                       description: String? = nil,
-                       conferenceURI: String? = nil) -> RawEvent {
-        RawEvent(
-            id: "x", summary: "Meeting", status: "confirmed",
-            start: EventDate(dateTime: Date(), date: nil),
-            end: EventDate(dateTime: Date(), date: nil),
-            location: location, description: description,
-            conferenceData: conferenceURI.map {
-                ConferenceData(entryPoints: [EntryPoint(entryPointType: "video", uri: $0)])
-            },
-            attendees: nil
-        )
-    }
-
-    func testPrefersConferenceData() {
-        let e = event(location: "https://acme.zoom.us/j/111",
-                      conferenceURI: "https://acme.zoom.us/j/222")
-        XCTAssertEqual(ZoomLinkExtractor.zoomURL(for: e)?.absoluteString, "https://acme.zoom.us/j/222")
-    }
-
-    func testFallsBackToLocation() {
-        let e = event(location: "https://acme.zoom.us/j/111")
-        XCTAssertEqual(ZoomLinkExtractor.zoomURL(for: e)?.absoluteString, "https://acme.zoom.us/j/111")
-    }
-
-    func testFallsBackToDescription() {
-        let e = event(description: "Join here: https://acme.zoom.us/j/333?pwd=abc please")
-        XCTAssertEqual(ZoomLinkExtractor.zoomURL(for: e)?.absoluteString, "https://acme.zoom.us/j/333?pwd=abc")
-    }
-
-    func testAcceptsPersonalAndWebinarLinks() {
-        XCTAssertNotNil(ZoomLinkExtractor.zoomURL(for: event(location: "https://zoom.us/my/michael")))
-        XCTAssertNotNil(ZoomLinkExtractor.zoomURL(for: event(location: "https://acme.zoom.us/w/444")))
-    }
-
-    func testRejectsNonZoom() {
-        XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event(location: "https://meet.google.com/abc-defg-hij")))
-        XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event(description: "no link here")))
-        XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event()))
-    }
-}
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `cd MeetingBarCore && swift test --filter ZoomLinkExtractorTests`
-Expected: FAIL — `ZoomLinkExtractor` not defined.
-
-- [ ] **Step 3: Write the extractor**
-
-Create `MeetingBarCore/Sources/MeetingBarCore/ZoomLinkExtractor.swift`:
-
-```swift
-import Foundation
-
-public enum ZoomLinkExtractor {
-    /// Matches Zoom join (/j/), personal room (/my/), and webinar (/w/) links.
-    private static let pattern = #"https://[a-z0-9.-]*zoom\.us/(?:j|my|w)/[^\s"'<>]+"#
-
-    public static func zoomURL(for event: RawEvent) -> URL? {
-        // 1. Structured conference data (video entry points first).
-        if let entryPoints = event.conferenceData?.entryPoints {
-            for point in entryPoints {
-                if let uri = point.uri, let url = firstMatch(in: uri) {
-                    return url
-                }
-            }
-        }
-        // 2. Location field.
-        if let location = event.location, let url = firstMatch(in: location) {
-            return url
-        }
-        // 3. Description field.
-        if let description = event.description, let url = firstMatch(in: description) {
-            return url
-        }
-        return nil
-    }
-
-    private static func firstMatch(in text: String) -> URL? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
-        else { return nil }
-        let range = NSRange(text.startIndex..., in: text)
-        guard let match = regex.firstMatch(in: text, range: range),
-              let matchRange = Range(match.range, in: text) else { return nil }
-        return URL(string: String(text[matchRange]))
-    }
-}
-```
-
-- [ ] **Step 4: Run test to verify it passes**
-
-Run: `cd MeetingBarCore && swift test --filter ZoomLinkExtractorTests`
-Expected: PASS (5 tests).
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add MeetingBarCore
-git commit -m "feat: extract Zoom links from conferenceData, location, description"
-```
+> **STATUS: DONE.** 5/5 tests (commit `535d6f1`, comment clarified in `64ce12b`).
 
 ---
 
 ## Task 5: Meeting model + MeetingFilter (TDD)
 
-**Files:**
-- Create: `MeetingBarCore/Sources/MeetingBarCore/Meeting.swift`
-- Create: `MeetingBarCore/Sources/MeetingBarCore/MeetingFilter.swift`
-- Create: `MeetingBarCore/Tests/MeetingBarCoreTests/MeetingFilterTests.swift`
+Eligibility (all): has Zoom link; not all-day (`start.dateTime != nil`); accepted (self-attendee `responseStatus == "accepted"`, OR no attendees = self-organized); not ended (`end > now`); starts before `now + window`. Sorted by start ascending.
 
-Eligibility rules (all must hold): has Zoom link; not all-day (`start.dateTime != nil`); user accepted (self-attendee `responseStatus == "accepted"`, OR no attendees list at all — a self-organized event counts as accepted); starts before `now + 6h`; has not ended (`end > now`). Result sorted by start ascending.
+- [ ] Tests + `Meeting` struct + `MeetingFilter.eligible(_:now:window:)`.
+- [ ] Commit `feat: filter events to eligible Zoom meetings within 6h window`.
 
-- [ ] **Step 1: Write the failing test**
-
-Create `MeetingBarCore/Tests/MeetingBarCoreTests/MeetingFilterTests.swift`:
-
-```swift
-import XCTest
-@testable import MeetingBarCore
-
-final class MeetingFilterTests: XCTestCase {
-    let now = Date(timeIntervalSince1970: 1_000_000)
-    let sixHours: TimeInterval = 6 * 3600
-
-    private func event(id: String,
-                       startOffset: TimeInterval,
-                       endOffset: TimeInterval,
-                       zoom: Bool = true,
-                       allDay: Bool = false,
-                       response: String? = "accepted",
-                       hasAttendees: Bool = true) -> RawEvent {
-        let start = allDay
-            ? EventDate(dateTime: nil, date: "2026-07-22")
-            : EventDate(dateTime: now.addingTimeInterval(startOffset), date: nil)
-        let end = allDay
-            ? EventDate(dateTime: nil, date: "2026-07-23")
-            : EventDate(dateTime: now.addingTimeInterval(endOffset), date: nil)
-        return RawEvent(
-            id: id, summary: "M-\(id)", status: "confirmed",
-            start: start, end: end,
-            location: zoom ? "https://acme.zoom.us/j/\(id)" : "https://example.com",
-            description: nil, conferenceData: nil,
-            attendees: hasAttendees ? [Attendee(isSelf: true, responseStatus: response)] : nil
-        )
-    }
-
-    func testKeepsAcceptedZoomWithinWindowSortedByStart() {
-        let events = [
-            event(id: "late", startOffset: 2 * 3600, endOffset: 3 * 3600),
-            event(id: "soon", startOffset: 1 * 3600, endOffset: 2 * 3600),
-        ]
-        let result = MeetingFilter.eligible(events, now: now, window: sixHours)
-        XCTAssertEqual(result.map { $0.id }, ["soon", "late"])
-        XCTAssertEqual(result.first?.zoomURL.absoluteString, "https://acme.zoom.us/j/soon")
-    }
-
-    func testKeepsInProgressMeeting() {
-        let events = [event(id: "live", startOffset: -600, endOffset: 1800)]
-        XCTAssertEqual(MeetingFilter.eligible(events, now: now, window: sixHours).count, 1)
-    }
-
-    func testExcludesNonEligible() {
-        let events = [
-            event(id: "nozoom", startOffset: 3600, endOffset: 7200, zoom: false),
-            event(id: "allday", startOffset: 0, endOffset: 0, allDay: true),
-            event(id: "declined", startOffset: 3600, endOffset: 7200, response: "declined"),
-            event(id: "needsAction", startOffset: 3600, endOffset: 7200, response: "needsAction"),
-            event(id: "toofar", startOffset: 7 * 3600, endOffset: 8 * 3600),
-            event(id: "ended", startOffset: -7200, endOffset: -3600),
-        ]
-        XCTAssertTrue(MeetingFilter.eligible(events, now: now, window: sixHours).isEmpty)
-    }
-
-    func testNoAttendeesCountsAsAccepted() {
-        let events = [event(id: "solo", startOffset: 3600, endOffset: 7200, hasAttendees: false)]
-        XCTAssertEqual(MeetingFilter.eligible(events, now: now, window: sixHours).count, 1)
-    }
-}
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `cd MeetingBarCore && swift test --filter MeetingFilterTests`
-Expected: FAIL — `Meeting` / `MeetingFilter` not defined.
-
-- [ ] **Step 3: Write the Meeting type**
-
-Create `MeetingBarCore/Sources/MeetingBarCore/Meeting.swift`:
-
-```swift
-import Foundation
-
-public struct Meeting: Equatable {
-    public let id: String
-    public let title: String
-    public let start: Date
-    public let end: Date
-    public let zoomURL: URL
-
-    public init(id: String, title: String, start: Date, end: Date, zoomURL: URL) {
-        self.id = id
-        self.title = title
-        self.start = start
-        self.end = end
-        self.zoomURL = zoomURL
-    }
-}
-```
-
-- [ ] **Step 4: Write the filter**
-
-Create `MeetingBarCore/Sources/MeetingBarCore/MeetingFilter.swift`:
-
-```swift
-import Foundation
-
-public enum MeetingFilter {
-    public static func eligible(_ events: [RawEvent],
-                                now: Date,
-                                window: TimeInterval) -> [Meeting] {
-        let cutoff = now.addingTimeInterval(window)
-
-        return events.compactMap { event -> Meeting? in
-            // Not all-day: must have timed start and end.
-            guard let start = event.start.dateTime, let end = event.end.dateTime else { return nil }
-            // Has a Zoom link.
-            guard let zoomURL = ZoomLinkExtractor.zoomURL(for: event) else { return nil }
-            // Accepted: self-attendee accepted, or no attendees (self-organized).
-            guard isAccepted(event) else { return nil }
-            // Not ended, and starts within the window.
-            guard end > now, start < cutoff else { return nil }
-
-            return Meeting(
-                id: event.id,
-                title: event.summary ?? "(no title)",
-                start: start,
-                end: end,
-                zoomURL: zoomURL
-            )
-        }
-        .sorted { $0.start < $1.start }
-    }
-
-    private static func isAccepted(_ event: RawEvent) -> Bool {
-        guard let attendees = event.attendees, !attendees.isEmpty else { return true }
-        if let selfAttendee = attendees.first(where: { $0.isSelf == true }) {
-            return selfAttendee.responseStatus == "accepted"
-        }
-        return false
-    }
-}
-```
-
-- [ ] **Step 5: Run tests to verify they pass**
-
-Run: `cd MeetingBarCore && swift test --filter MeetingFilterTests`
-Expected: PASS (4 tests).
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add MeetingBarCore
-git commit -m "feat: filter events to eligible Zoom meetings within 6h window"
-```
+> **STATUS: DONE.** 4/4 tests (commit `6292ac7`).
 
 ---
 
 ## Task 6: Countdown formatting (TDD)
 
-**Files:**
-- Create: `MeetingBarCore/Sources/MeetingBarCore/Countdown.swift`
-- Create: `MeetingBarCore/Tests/MeetingBarCoreTests/CountdownTests.swift`
+`Countdown.label(from:to:)` → `2h 5m` (≥1h), `12m` (<1h), `now` (<1min or started).
 
-- [ ] **Step 1: Write the failing test**
+- [ ] Tests + implementation. Commit `feat: format meeting countdown labels`.
 
-Create `MeetingBarCore/Tests/MeetingBarCoreTests/CountdownTests.swift`:
-
-```swift
-import XCTest
-@testable import MeetingBarCore
-
-final class CountdownTests: XCTestCase {
-    let now = Date(timeIntervalSince1970: 1_000_000)
-
-    func testHoursAndMinutes() {
-        let start = now.addingTimeInterval(2 * 3600 + 5 * 60)
-        XCTAssertEqual(Countdown.label(from: now, to: start), "2h 5m")
-    }
-
-    func testMinutesOnly() {
-        XCTAssertEqual(Countdown.label(from: now, to: now.addingTimeInterval(12 * 60)), "12m")
-    }
-
-    func testNowAtStart() {
-        XCTAssertEqual(Countdown.label(from: now, to: now), "now")
-    }
-
-    func testNowWhenStarted() {
-        XCTAssertEqual(Countdown.label(from: now, to: now.addingTimeInterval(-60)), "now")
-    }
-
-    func testUnderOneMinuteIsNow() {
-        XCTAssertEqual(Countdown.label(from: now, to: now.addingTimeInterval(30)), "now")
-    }
-}
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `cd MeetingBarCore && swift test --filter CountdownTests`
-Expected: FAIL — `Countdown` not defined.
-
-- [ ] **Step 3: Write the formatter**
-
-Create `MeetingBarCore/Sources/MeetingBarCore/Countdown.swift`:
-
-```swift
-import Foundation
-
-public enum Countdown {
-    /// "2h 5m" when >= 1h out, "12m" when < 1h, "now" when under a minute or already started.
-    public static func label(from now: Date, to start: Date) -> String {
-        let remaining = start.timeIntervalSince(now)
-        if remaining < 60 { return "now" }
-        let totalMinutes = Int(remaining) / 60
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
-    }
-}
-```
-
-- [ ] **Step 4: Run tests to verify they pass**
-
-Run: `cd MeetingBarCore && swift test --filter CountdownTests`
-Expected: PASS (5 tests).
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add MeetingBarCore
-git commit -m "feat: format meeting countdown labels"
-```
+> **STATUS: DONE.** 5/5 tests (commit `7365d54`).
 
 ---
 
 ## Task 7: PKCE + token-refresh logic (TDD)
 
-**Files:**
-- Create: `MeetingBarCore/Sources/MeetingBarCore/PKCE.swift`
-- Create: `MeetingBarCore/Tests/MeetingBarCoreTests/PKCETests.swift`
+`PKCE.makeVerifier()`, `PKCE.challenge(for:)` = base64url(SHA256(verifier)) (RFC 7636 Appendix B vector), `PKCE.needsRefresh(expiry:now:)` with 60s buffer.
 
-- [ ] **Step 1: Write the failing test**
+- [ ] Tests + implementation. Commit `feat: PKCE code challenge and token-refresh decision`.
 
-Uses the RFC 7636 Appendix B test vector for the verifier→challenge transform.
-
-Create `MeetingBarCore/Tests/MeetingBarCoreTests/PKCETests.swift`:
-
-```swift
-import XCTest
-@testable import MeetingBarCore
-
-final class PKCETests: XCTestCase {
-    func testChallengeMatchesRFCVector() {
-        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-        XCTAssertEqual(PKCE.challenge(for: verifier), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
-    }
-
-    func testGeneratedVerifierIsURLSafeAndLongEnough() {
-        let verifier = PKCE.makeVerifier()
-        XCTAssertGreaterThanOrEqual(verifier.count, 43)
-        let allowed = CharacterSet(charactersIn:
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        XCTAssertTrue(verifier.unicodeScalars.allSatisfy { allowed.contains($0) })
-    }
-
-    func testNeedsRefreshWithinBuffer() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        // Expires in 30s → within the 60s buffer → needs refresh.
-        XCTAssertTrue(PKCE.needsRefresh(expiry: now.addingTimeInterval(30), now: now))
-        // Expires in 10 min → fine.
-        XCTAssertFalse(PKCE.needsRefresh(expiry: now.addingTimeInterval(600), now: now))
-    }
-}
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `cd MeetingBarCore && swift test --filter PKCETests`
-Expected: FAIL — `PKCE` not defined.
-
-- [ ] **Step 3: Write the PKCE helpers**
-
-Create `MeetingBarCore/Sources/MeetingBarCore/PKCE.swift`:
-
-```swift
-import Foundation
-import CryptoKit
-
-public enum PKCE {
-    /// Random high-entropy code verifier, base64url of 32 random bytes (43 chars).
-    public static func makeVerifier() -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        return base64URL(Data(bytes))
-    }
-
-    /// code_challenge = base64url(SHA256(verifier)).
-    public static func challenge(for verifier: String) -> String {
-        let digest = SHA256.hash(data: Data(verifier.utf8))
-        return base64URL(Data(digest))
-    }
-
-    /// True when the access token is expired or within a 60s safety buffer.
-    public static func needsRefresh(expiry: Date, now: Date) -> Bool {
-        now >= expiry.addingTimeInterval(-60)
-    }
-
-    private static func base64URL(_ data: Data) -> String {
-        data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-}
-```
-
-- [ ] **Step 4: Run tests to verify they pass**
-
-Run: `cd MeetingBarCore && swift test --filter PKCETests`
-Expected: PASS (3 tests).
-
-- [ ] **Step 5: Run the whole core suite and commit**
-
-Run: `cd MeetingBarCore && swift test`
-Expected: all tests pass.
-
-```bash
-git add MeetingBarCore
-git commit -m "feat: PKCE code challenge and token-refresh decision"
-```
+> **STATUS: DONE.** 3/3 tests, RFC vector confirmed (commit `d4a84ff`). Core package reviewed + APPROVED, 19/19 green.
 
 ---
 
-## Task 8: Create the Xcode app target
+## Task 8: Scaffold the app package (SwiftPM, no Xcode)
 
 **Files:**
-- Create: Xcode project `MeetingBar.xcodeproj` and `MeetingBar/` sources (via Xcode GUI).
+- Create: `MeetingBar/Package.swift`
+- Create: `MeetingBar/Sources/MeetingBar/main.swift`
+- Create: `MeetingBar/Sources/MeetingBarKit/MeetingBarApp.swift`
 
-Manual, ~5 minutes. This produces a proper `.app` bundle with an Info.plist, which SPM executables do not.
+- [ ] **Step 1: Create the manifest**
 
-- [ ] **Step 1: Create the app project**
+Create `MeetingBar/Package.swift`:
 
-Open Xcode → File → New → Project → macOS → **App** → Next.
-Product Name `MeetingBar`, Interface **SwiftUI**, Language **Swift**, no tests needed.
-Save it **inside** `/Users/mh/Thinking/meeting-bar/` (alongside `MeetingBarCore/`).
+```swift
+// swift-tools-version:5.9
+import PackageDescription
 
-- [ ] **Step 2: Add the local core package as a dependency**
+let package = Package(
+    name: "MeetingBar",
+    platforms: [.macOS(.v13)],
+    dependencies: [
+        .package(path: "../MeetingBarCore"),
+    ],
+    targets: [
+        .target(
+            name: "MeetingBarKit",
+            dependencies: [.product(name: "MeetingBarCore", package: "MeetingBarCore")]
+        ),
+        .executableTarget(
+            name: "MeetingBar",
+            dependencies: ["MeetingBarKit"]
+        ),
+        .testTarget(
+            name: "MeetingBarKitTests",
+            dependencies: ["MeetingBarKit"]
+        ),
+    ]
+)
+```
 
-In Xcode: File → Add Package Dependencies → **Add Local…** → select the `MeetingBarCore/` folder → Add.
-Then select the `MeetingBar` target → General → Frameworks, Libraries → **+** → add `MeetingBarCore`.
+- [ ] **Step 2: Create the executable entry point**
 
-- [ ] **Step 3: Make it a menu-bar-only (agent) app**
+Create `MeetingBar/Sources/MeetingBar/main.swift`:
 
-Select the `MeetingBar` target → Info tab → add key **Application is agent (UIElement)** (`LSUIElement`) = **YES**. This hides the Dock icon.
+```swift
+import MeetingBarKit
 
-- [ ] **Step 4: Verify it builds and runs**
+MeetingBarApp.main()
+```
 
-Press **Run** (⌘R). Expected: app launches with no Dock icon and the default template window (we replace this next). Stop the app.
+- [ ] **Step 3: Create a minimal menu bar app**
 
-- [ ] **Step 5: Commit**
+Create `MeetingBar/Sources/MeetingBarKit/MeetingBarApp.swift`:
+
+```swift
+import SwiftUI
+import AppKit
+
+public struct MeetingBarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    public init() {}
+
+    public var body: some Scene {
+        MenuBarExtra("Meeting Bar", systemImage: "calendar") {
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Menu-bar-only: no Dock icon, no app menu. Replaces LSUIElement=YES.
+        NSApp.setActivationPolicy(.accessory)
+    }
+}
+```
+
+- [ ] **Step 4: Build**
+
+Run: `cd MeetingBar && swift build`
+Expected: build succeeds.
+
+- [ ] **Step 5: Verify it launches (background run)**
+
+Run: `cd MeetingBar && swift run &` then wait ~3s. Expected: a `calendar` icon appears in the menu bar with no Dock icon. Click it → shows Quit. Then stop it: `kill %1` (or click Quit).
+(If you are a headless subagent and cannot see the menu bar, instead confirm the process starts without crashing: `swift run & sleep 3; kill %1` and check there was no crash output.)
+
+- [ ] **Step 6: Commit**
 
 ```bash
-git add MeetingBar MeetingBar.xcodeproj
-git commit -m "chore: scaffold MeetingBar Xcode app target with LSUIElement"
+cd /Users/mh/Thinking/meeting-bar
+git add MeetingBar
+git commit -m "chore: scaffold MeetingBar app package with Dock-less menu bar"
 ```
+
+Note: add `MeetingBar/.build/` to a `.gitignore` if not already ignored (mirror the core package's `.gitignore`).
 
 ---
 
 ## Task 9: CalendarClient (TDD)
 
-Testable via an injected HTTP fetcher. Tests cover request building and response decoding without hitting the network.
+Testable via an injected HTTP fetcher — no network in tests.
 
 **Files:**
-- Create: `MeetingBar/CalendarClient.swift`
-- Create: `MeetingBar/CalendarClientTests.swift` (add to a new unit test target `MeetingBarTests` if the project has none — File → New → Target → Unit Testing Bundle).
+- Create: `MeetingBar/Sources/MeetingBarKit/CalendarClient.swift`
+- Create: `MeetingBar/Tests/MeetingBarKitTests/CalendarClientTests.swift`
 
 - [ ] **Step 1: Write the failing test**
 
-Create `MeetingBar/CalendarClientTests.swift`:
+Create `MeetingBar/Tests/MeetingBarKitTests/CalendarClientTests.swift`:
 
 ```swift
 import XCTest
-@testable import MeetingBar
+@testable import MeetingBarKit
 @testable import MeetingBarCore
 
 final class CalendarClientTests: XCTestCase {
     struct StubFetcher: HTTPFetching {
         let data: Data
-        var capturedRequest: URLRequest?
-        mutating func fetch(_ request: URLRequest) async throws -> Data {
-            capturedRequest = request
-            return data
-        }
+        func fetch(_ request: URLRequest) async throws -> Data { data }
     }
 
     let responseJSON = """
@@ -805,22 +324,16 @@ final class CalendarClientTests: XCTestCase {
     """.data(using: .utf8)!
 
     func testBuildsAuthorizedRequestAndDecodes() async throws {
-        let stub = StubFetcher(data: responseJSON)
-        let client = CalendarClient(fetcher: stub)
+        let client = CalendarClient(fetcher: StubFetcher(data: responseJSON))
         let now = Date(timeIntervalSince1970: 1_000_000)
-
         let events = try await client.fetchUpcoming(token: "TOK", now: now, window: 6 * 3600)
-
         XCTAssertEqual(events.count, 1)
         XCTAssertEqual(events.first?.id, "abc")
     }
 
     func testRequestHasBearerHeaderAndCalendarPath() throws {
         let request = CalendarClient.makeRequest(
-            token: "TOK",
-            now: Date(timeIntervalSince1970: 1_000_000),
-            window: 6 * 3600
-        )
+            token: "TOK", now: Date(timeIntervalSince1970: 1_000_000), window: 6 * 3600)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer TOK")
         let url = request.url!.absoluteString
         XCTAssertTrue(url.contains("/calendars/primary/events"))
@@ -832,21 +345,20 @@ final class CalendarClientTests: XCTestCase {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 2: Run, confirm FAIL** (`CalendarClient` / `HTTPFetching` not defined).
 
-Run in Xcode: ⌘U (or `xcodebuild test -scheme MeetingBar -destination 'platform=macOS'`).
-Expected: FAIL — `CalendarClient` / `HTTPFetching` not defined.
+Run: `cd MeetingBar && swift test --filter CalendarClientTests`
 
-- [ ] **Step 3: Write the client**
+- [ ] **Step 3: Implement**
 
-Create `MeetingBar/CalendarClient.swift`:
+Create `MeetingBar/Sources/MeetingBarKit/CalendarClient.swift`:
 
 ```swift
 import Foundation
 import MeetingBarCore
 
-public protocol HTTPFetching {
-    mutating func fetch(_ request: URLRequest) async throws -> Data
+protocol HTTPFetching {
+    func fetch(_ request: URLRequest) async throws -> Data
 }
 
 struct URLSessionFetcher: HTTPFetching {
@@ -861,16 +373,14 @@ struct URLSessionFetcher: HTTPFetching {
 
 enum CalendarError: Error { case badStatus }
 
-public struct CalendarClient {
-    private var fetcher: HTTPFetching
+struct CalendarClient {
+    private let fetcher: HTTPFetching
 
-    public init(fetcher: HTTPFetching = URLSessionFetcher()) {
+    init(fetcher: HTTPFetching = URLSessionFetcher()) {
         self.fetcher = fetcher
     }
 
-    public mutating func fetchUpcoming(token: String,
-                                       now: Date,
-                                       window: TimeInterval) async throws -> [RawEvent] {
+    func fetchUpcoming(token: String, now: Date, window: TimeInterval) async throws -> [RawEvent] {
         let request = Self.makeRequest(token: token, now: now, window: window)
         let data = try await fetcher.fetch(request)
         let decoder = JSONDecoder()
@@ -896,55 +406,43 @@ public struct CalendarClient {
 }
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
-
-Run in Xcode: ⌘U. Expected: both CalendarClient tests PASS.
-
-Note: `.iso8601` strategy does not parse fractional seconds; Google's timestamps have none for event times, so this is fine.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add MeetingBar
-git commit -m "feat: CalendarClient builds authorized request and decodes events"
-```
+- [ ] **Step 4: Run, confirm PASS** (2 tests). Note: `.iso8601` does not parse fractional seconds; Google event times have none.
+- [ ] **Step 5: Commit** `feat: CalendarClient builds authorized request and decodes events`.
 
 ---
 
 ## Task 10: TokenStore (protocol + Keychain)
 
 **Files:**
-- Create: `MeetingBar/TokenStore.swift`
+- Create: `MeetingBar/Sources/MeetingBarKit/TokenStore.swift`
 
-No unit test (Keychain access in a test bundle needs entitlements/host app; the logic that uses it is tested via a fake in Task 12's ViewModel indirectly). Keep this file thin.
+No unit test (Keychain needs a host app context; the consuming logic is exercised via AuthManager). Keep this file thin.
 
 - [ ] **Step 1: Write the TokenStore**
 
-Create `MeetingBar/TokenStore.swift`:
+Create `MeetingBar/Sources/MeetingBarKit/TokenStore.swift`:
 
 ```swift
 import Foundation
 
-public struct TokenSet: Codable, Equatable {
-    public var accessToken: String
-    public var refreshToken: String
-    public var expiry: Date
+struct TokenSet: Codable, Equatable {
+    var accessToken: String
+    var refreshToken: String
+    var expiry: Date
 }
 
-public protocol TokenStore {
+protocol TokenStore {
     func load() -> TokenSet?
     func save(_ tokens: TokenSet)
     func clear()
 }
 
 /// Stores the token set as a single JSON blob in the login Keychain.
-public final class KeychainTokenStore: TokenStore {
+final class KeychainTokenStore: TokenStore {
     private let account = "google-oauth-tokens"
     private let service = "com.meetingbar.tokens"
 
-    public init() {}
-
-    public func load() -> TokenSet? {
+    func load() -> TokenSet? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -958,7 +456,7 @@ public final class KeychainTokenStore: TokenStore {
         return try? JSONDecoder().decode(TokenSet.self, from: data)
     }
 
-    public func save(_ tokens: TokenSet) {
+    func save(_ tokens: TokenSet) {
         guard let data = try? JSONEncoder().encode(tokens) else { return }
         clear()
         let attributes: [String: Any] = [
@@ -970,7 +468,7 @@ public final class KeychainTokenStore: TokenStore {
         SecItemAdd(attributes as CFDictionary, nil)
     }
 
-    public func clear() {
+    func clear() {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -981,64 +479,172 @@ public final class KeychainTokenStore: TokenStore {
 }
 ```
 
-- [ ] **Step 2: Build to verify it compiles**
-
-Run in Xcode: ⌘B. Expected: build succeeds.
-
-- [ ] **Step 3: Commit**
-
-```bash
-git add MeetingBar
-git commit -m "feat: TokenStore protocol and Keychain implementation"
-```
+- [ ] **Step 2: Build** (`cd MeetingBar && swift build`). Expected: succeeds.
+- [ ] **Step 3: Commit** `feat: TokenStore protocol and Keychain implementation`.
 
 ---
 
-## Task 11: AuthManager (PKCE OAuth flow)
+## Task 11: AuthManager + loopback listener (PKCE OAuth, no ASWebAuthenticationSession)
 
 **Files:**
-- Create: `MeetingBar/AuthManager.swift`
-- Create: `MeetingBar/Config.swift`
+- Create: `MeetingBar/Sources/MeetingBarKit/Config.swift`
+- Create: `MeetingBar/Sources/MeetingBarKit/LoopbackListener.swift`
+- Create: `MeetingBar/Sources/MeetingBarKit/AuthManager.swift`
+- Create: `MeetingBar/Tests/MeetingBarKitTests/LoopbackListenerTests.swift`
 
-The interactive browser flow is verified by hand in Task 14. The token-exchange request shapes reuse the tested `PKCE` helpers.
+OAuth uses the desktop PKCE + loopback flow: open Google's consent page in the system browser, run a one-shot local HTTP server on an ephemeral `127.0.0.1` port, and read the `code` from the redirect. The redirect-parsing is a pure static function with unit tests.
 
 - [ ] **Step 1: Add the config file**
 
-Create `MeetingBar/Config.swift` (replace the placeholder with your Task 1 client ID before Task 14):
+Create `MeetingBar/Sources/MeetingBarKit/Config.swift` (replace the placeholder with your Task 1 client ID before Task 14):
 
 ```swift
 enum Config {
     /// From Google Cloud → Credentials → OAuth client ID (Desktop app).
     static let googleClientID = "REPLACE_WITH_YOUR_CLIENT_ID.apps.googleusercontent.com"
     static let scope = "https://www.googleapis.com/auth/calendar.readonly"
-    /// Loopback redirect for desktop PKCE flow. Port chosen at runtime.
-    static let redirectScheme = "http://127.0.0.1"
 }
 ```
 
-- [ ] **Step 2: Write the AuthManager**
+- [ ] **Step 2: Write the failing test for redirect parsing**
 
-Create `MeetingBar/AuthManager.swift`:
+Create `MeetingBar/Tests/MeetingBarKitTests/LoopbackListenerTests.swift`:
+
+```swift
+import XCTest
+@testable import MeetingBarKit
+
+final class LoopbackListenerTests: XCTestCase {
+    func testParsesCodeFromRequestLine() {
+        let request = "GET /?code=ABC123&scope=cal HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        XCTAssertEqual(LoopbackListener.parseCode(from: request), "ABC123")
+    }
+
+    func testReturnsNilWhenNoCode() {
+        XCTAssertNil(LoopbackListener.parseCode(from: "GET /?error=access_denied HTTP/1.1\r\n\r\n"))
+        XCTAssertNil(LoopbackListener.parseCode(from: "garbage"))
+    }
+}
+```
+
+- [ ] **Step 3: Run, confirm FAIL** (`LoopbackListener` not defined).
+
+Run: `cd MeetingBar && swift test --filter LoopbackListenerTests`
+
+- [ ] **Step 4: Implement the loopback listener**
+
+Create `MeetingBar/Sources/MeetingBarKit/LoopbackListener.swift`:
 
 ```swift
 import Foundation
-import AuthenticationServices
+import Network
+
+/// One-shot local HTTP listener that captures the OAuth `code` from the loopback redirect.
+final class LoopbackListener {
+    private var listener: NWListener?
+    private var codeContinuation: CheckedContinuation<String, Error>?
+
+    /// Starts on an ephemeral 127.0.0.1 port and returns that port number.
+    func start() async throws -> UInt16 {
+        let listener = try NWListener(using: .tcp, on: .any)
+        self.listener = listener
+        listener.newConnectionHandler = { [weak self] connection in
+            self?.handle(connection)
+        }
+        return try await withCheckedThrowingContinuation { cont in
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    if let port = listener.port?.rawValue {
+                        cont.resume(returning: port)
+                    } else {
+                        cont.resume(throwing: AuthManager.AuthError.listenerFailed)
+                    }
+                case .failed(let error):
+                    cont.resume(throwing: error)
+                default:
+                    break
+                }
+            }
+            listener.start(queue: .main)
+        }
+    }
+
+    /// Suspends until the browser hits the redirect, then returns the `code` value.
+    func waitForCode() async throws -> String {
+        try await withCheckedThrowingContinuation { cont in
+            self.codeContinuation = cont
+        }
+    }
+
+    private func handle(_ connection: NWConnection) {
+        connection.start(queue: .main)
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, _, _ in
+            guard let self else { return }
+            let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let code = Self.parseCode(from: request)
+
+            let body = "Meeting Bar is connected. You can close this tab."
+            let response = """
+            HTTP/1.1 200 OK\r
+            Content-Type: text/plain\r
+            Content-Length: \(body.utf8.count)\r
+            Connection: close\r
+            \r
+            \(body)
+            """
+            connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in
+                connection.cancel()
+            })
+
+            self.listener?.cancel()
+            self.listener = nil
+            if let code {
+                self.codeContinuation?.resume(returning: code)
+            } else {
+                self.codeContinuation?.resume(throwing: AuthManager.AuthError.noAuthCode)
+            }
+            self.codeContinuation = nil
+        }
+    }
+
+    /// Parses `code` from the request line: "GET /?code=XYZ&... HTTP/1.1".
+    static func parseCode(from request: String) -> String? {
+        guard let firstLine = request.split(separator: "\r\n", omittingEmptySubsequences: false).first
+        else { return nil }
+        let parts = firstLine.split(separator: " ")
+        guard parts.count >= 2 else { return nil }
+        let path = String(parts[1])
+        guard let comps = URLComponents(string: "http://127.0.0.1\(path)") else { return nil }
+        return comps.queryItems?.first(where: { $0.name == "code" })?.value
+    }
+}
+```
+
+- [ ] **Step 5: Run, confirm the parsing tests PASS** (2 tests).
+
+- [ ] **Step 6: Implement the AuthManager**
+
+Create `MeetingBar/Sources/MeetingBarKit/AuthManager.swift`:
+
+```swift
+import Foundation
+import AppKit
 import MeetingBarCore
 
 @MainActor
-public final class AuthManager: NSObject, ObservableObject {
-    @Published public private(set) var isAuthenticated: Bool
+final class AuthManager: ObservableObject {
+    @Published private(set) var isAuthenticated: Bool
 
     private let store: TokenStore
-    private var session: ASWebAuthenticationSession?
 
-    public init(store: TokenStore = KeychainTokenStore()) {
+    init(store: TokenStore = KeychainTokenStore()) {
         self.store = store
         self.isAuthenticated = store.load() != nil
     }
 
     /// Returns a valid access token, refreshing if needed. Throws if not authenticated.
-    public func currentAccessToken() async throws -> String {
+    func currentAccessToken() async throws -> String {
         guard var tokens = store.load() else { throw AuthError.notAuthenticated }
         if PKCE.needsRefresh(expiry: tokens.expiry, now: Date()) {
             tokens = try await refresh(tokens.refreshToken)
@@ -1047,14 +653,16 @@ public final class AuthManager: NSObject, ObservableObject {
         return tokens.accessToken
     }
 
-    /// Interactive PKCE authorization via the system browser.
-    public func authenticate() async throws {
+    /// Interactive PKCE authorization: system browser + loopback redirect capture.
+    func authenticate() async throws {
         let verifier = PKCE.makeVerifier()
         let challenge = PKCE.challenge(for: verifier)
-        let redirectPort = 0 // ASWebAuthenticationSession + loopback: see note in Task 14.
+
+        let listener = LoopbackListener()
+        let port = try await listener.start()
+        let redirectURI = "http://127.0.0.1:\(port)"
 
         var components = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
-        let redirectURI = "\(Config.redirectScheme):\(redirectPort)"
         components.queryItems = [
             .init(name: "client_id", value: Config.googleClientID),
             .init(name: "redirect_uri", value: redirectURI),
@@ -1065,19 +673,20 @@ public final class AuthManager: NSObject, ObservableObject {
             .init(name: "access_type", value: "offline"),
             .init(name: "prompt", value: "consent"),
         ]
+        NSWorkspace.shared.open(components.url!)
 
-        let code = try await authorize(url: components.url!, redirectURI: redirectURI)
+        let code = try await listener.waitForCode()
         let tokens = try await exchange(code: code, verifier: verifier, redirectURI: redirectURI)
         store.save(tokens)
         isAuthenticated = true
     }
 
-    public func signOut() {
+    func signOut() {
         store.clear()
         isAuthenticated = false
     }
 
-    // MARK: - Networking
+    // MARK: - Token endpoint
 
     private func exchange(code: String, verifier: String, redirectURI: String) async throws -> TokenSet {
         try await tokenRequest(params: [
@@ -1121,40 +730,13 @@ public final class AuthManager: NSObject, ObservableObject {
         )
     }
 
-    private func authorize(url: URL, redirectURI: String) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(
-                url: url,
-                callbackURLScheme: nil
-            ) { callbackURL, error in
-                if let error { continuation.resume(throwing: error); return }
-                guard let callbackURL,
-                      let code = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?
-                        .queryItems?.first(where: { $0.name == "code" })?.value else {
-                    continuation.resume(throwing: AuthError.noAuthCode); return
-                }
-                continuation.resume(returning: code)
-            }
-            session.presentationContextProvider = self
-            session.prefersEphemeralWebSession = false
-            self.session = session
-            session.start()
-        }
-    }
-
     private struct TokenResponse: Decodable {
         let access_token: String
         let refresh_token: String?
         let expires_in: Int
     }
 
-    public enum AuthError: Error { case notAuthenticated, noAuthCode, tokenRequestFailed }
-}
-
-extension AuthManager: ASWebAuthenticationPresentationContextProviding {
-    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        ASPresentationAnchor()
-    }
+    enum AuthError: Error { case notAuthenticated, noAuthCode, tokenRequestFailed, listenerFailed }
 }
 
 extension CharacterSet {
@@ -1166,38 +748,29 @@ extension CharacterSet {
 }
 ```
 
-- [ ] **Step 3: Build to verify it compiles**
-
-Run in Xcode: ⌘B. Expected: build succeeds.
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add MeetingBar
-git commit -m "feat: AuthManager PKCE OAuth flow with token refresh"
-```
-
-> **Loopback note for Task 14:** `ASWebAuthenticationSession` with a real `http://127.0.0.1` loopback redirect needs a tiny local listener to catch the redirect, because it only auto-captures custom URL schemes. If the loopback capture misbehaves during manual testing, the fallback is to start a one-shot `Network.framework` `NWListener` on an ephemeral port, put that port in `redirect_uri`, and read the `code` from the incoming GET. This is a manual-verification refinement, called out again in Task 14.
+- [ ] **Step 7: Build + run tests** (`cd MeetingBar && swift build && swift test`). Expected: build succeeds; all `MeetingBarKitTests` pass (CalendarClient + LoopbackListener).
+- [ ] **Step 8: Commit** `feat: AuthManager PKCE OAuth via browser and loopback listener`.
 
 ---
 
 ## Task 12: MenuBarViewModel (TDD)
 
-Drives the label and dropdown state from an injected calendar fetch + clock, so it is unit-testable without network or UI.
+Drives label + dropdown state from an injected fetch + clock; unit-testable without network or UI.
 
 **Files:**
-- Create: `MeetingBar/MenuBarViewModel.swift`
-- Create: `MeetingBar/MenuBarViewModelTests.swift`
+- Create: `MeetingBar/Sources/MeetingBarKit/MenuBarViewModel.swift`
+- Create: `MeetingBar/Tests/MeetingBarKitTests/MenuBarViewModelTests.swift`
 
 - [ ] **Step 1: Write the failing test**
 
-Create `MeetingBar/MenuBarViewModelTests.swift`:
+Create `MeetingBar/Tests/MeetingBarKitTests/MenuBarViewModelTests.swift`:
 
 ```swift
 import XCTest
-@testable import MeetingBar
+@testable import MeetingBarKit
 @testable import MeetingBarCore
 
+@MainActor
 final class MenuBarViewModelTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_000_000)
 
@@ -1212,7 +785,7 @@ final class MenuBarViewModelTests: XCTestCase {
         let vm = MenuBarViewModel()
         vm.update(meetings: [meeting(id: "b", startOffset: 3600),
                              meeting(id: "a", startOffset: 720)], now: now)
-        XCTAssertEqual(vm.barLabel, "M-a · 12m")
+        XCTAssertEqual(vm.barLabel, "M-b · 1h 0m")
         XCTAssertFalse(vm.isIdle)
         XCTAssertEqual(vm.upcoming.count, 2)
     }
@@ -1226,13 +799,15 @@ final class MenuBarViewModelTests: XCTestCase {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+Note: `update(meetings:)` takes already-ordered meetings; it does not re-sort (sorting is `MeetingFilter`'s job). So the first element is treated as next — here `M-b`. The real data path always feeds sorted meetings from `MeetingFilter`.
 
-Run in Xcode: ⌘U. Expected: FAIL — `MenuBarViewModel` not defined.
+- [ ] **Step 2: Run, confirm FAIL** (`MenuBarViewModel` not defined).
 
-- [ ] **Step 3: Write the ViewModel**
+Run: `cd MeetingBar && swift test --filter MenuBarViewModelTests`
 
-Create `MeetingBar/MenuBarViewModel.swift`:
+- [ ] **Step 3: Implement**
+
+Create `MeetingBar/Sources/MeetingBarKit/MenuBarViewModel.swift`:
 
 ```swift
 import Foundation
@@ -1240,28 +815,25 @@ import SwiftUI
 import MeetingBarCore
 
 @MainActor
-public final class MenuBarViewModel: ObservableObject {
-    @Published public private(set) var upcoming: [Meeting] = []
-    @Published public private(set) var barLabel: String?
-    @Published public var errorMessage: String?
+final class MenuBarViewModel: ObservableObject {
+    @Published private(set) var upcoming: [Meeting] = []
+    @Published private(set) var barLabel: String?
+    @Published var errorMessage: String?
 
-    public var isIdle: Bool { upcoming.isEmpty }
-    public var next: Meeting? { upcoming.first }
+    var isIdle: Bool { upcoming.isEmpty }
+    var next: Meeting? { upcoming.first }
 
-    private let window: TimeInterval = 6 * 3600
     private var pollTimer: Timer?
     private var tickTimer: Timer?
     private var fetch: (() async throws -> [Meeting])?
 
-    public init() {}
-
     /// Wire in the real data source (called from the App with a live closure).
-    public func configure(fetch: @escaping () async throws -> [Meeting]) {
+    func configure(fetch: @escaping () async throws -> [Meeting]) {
         self.fetch = fetch
     }
 
     /// Pure state update — used by tests and by refresh().
-    public func update(meetings: [Meeting], now: Date) {
+    func update(meetings: [Meeting], now: Date) {
         upcoming = meetings
         recomputeLabel(now: now)
     }
@@ -1271,7 +843,7 @@ public final class MenuBarViewModel: ObservableObject {
         barLabel = "\(next.title) · \(Countdown.label(from: now, to: next.start))"
     }
 
-    public func refresh() async {
+    func refresh() async {
         guard let fetch else { return }
         do {
             let meetings = try await fetch()
@@ -1282,10 +854,10 @@ public final class MenuBarViewModel: ObservableObject {
         }
     }
 
-    public func start() {
+    func start() {
         Task { await refresh() }
         pollTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { await self?.refresh() }
+            Task { @MainActor in await self?.refresh() }
         }
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.recomputeLabel(now: Date()) }
@@ -1294,39 +866,33 @@ public final class MenuBarViewModel: ObservableObject {
 }
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
-
-Run in Xcode: ⌘U. Expected: both ViewModel tests PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add MeetingBar
-git commit -m "feat: MenuBarViewModel drives label and dropdown state"
-```
+- [ ] **Step 4: Run, confirm PASS** (2 tests). Then full `swift test`.
+- [ ] **Step 5: Commit** `feat: MenuBarViewModel drives label and dropdown state`.
 
 ---
 
 ## Task 13: Wire up the MenuBarExtra UI
 
 **Files:**
-- Modify: `MeetingBar/MeetingBarApp.swift` (replace the template).
-- Delete: `MeetingBar/ContentView.swift` (template default, if present).
+- Modify: `MeetingBar/Sources/MeetingBarKit/MeetingBarApp.swift` (replace the minimal Task 8 version).
 
-- [ ] **Step 1: Replace the app entry point**
+- [ ] **Step 1: Replace the app file**
 
-Replace the contents of `MeetingBar/MeetingBarApp.swift`:
+Replace the contents of `MeetingBar/Sources/MeetingBarKit/MeetingBarApp.swift`:
 
 ```swift
 import SwiftUI
+import AppKit
 import MeetingBarCore
 
-@main
-struct MeetingBarApp: App {
+public struct MeetingBarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthManager()
     @StateObject private var viewModel = MenuBarViewModel()
 
-    var body: some Scene {
+    public init() {}
+
+    public var body: some Scene {
         MenuBarExtra {
             DropdownView(auth: auth, viewModel: viewModel)
         } label: {
@@ -1334,23 +900,28 @@ struct MeetingBarApp: App {
                 Text(label)
             } else {
                 Image(systemName: "calendar")
-                    .foregroundStyle(.secondary)
             }
         }
         .menuBarExtraStyle(.window)
-        .onChange(of: auth.isAuthenticated) { _, authed in
+        .onChange(of: auth.isAuthenticated) { authed in
             if authed { wire() }
         }
     }
 
     private func wire() {
         viewModel.configure {
-            var client = CalendarClient()
             let token = try await auth.currentAccessToken()
+            let client = CalendarClient()
             let raw = try await client.fetchUpcoming(token: token, now: Date(), window: 6 * 3600)
             return MeetingFilter.eligible(raw, now: Date(), window: 6 * 3600)
         }
         viewModel.start()
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
     }
 }
 
@@ -1409,66 +980,55 @@ struct DropdownView: View {
 }
 ```
 
-- [ ] **Step 2: Delete the template ContentView if present**
-
-If `MeetingBar/ContentView.swift` exists, delete it (Xcode → right-click → Delete → Move to Trash) so there is no unused template view.
-
-- [ ] **Step 3: Build**
-
-Run in Xcode: ⌘B. Expected: build succeeds.
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add MeetingBar
-git commit -m "feat: MenuBarExtra UI with connect, join, upcoming, and idle states"
-```
+- [ ] **Step 2: Build** (`cd MeetingBar && swift build`). Expected: succeeds.
+- [ ] **Step 3: Run the full suite** (`swift test` in both packages). Expected: all green.
+- [ ] **Step 4: Commit** `feat: MenuBarExtra UI with connect, join, upcoming, and idle states`.
 
 ---
 
 ## Task 14: End-to-end manual verification
 
-No new code (unless the loopback fallback is needed). ~20 minutes.
+Requires you at the screen (menu bar is visual). No Xcode. ~15 minutes.
 
 - [ ] **Step 1: Insert your real client ID**
 
-Edit `MeetingBar/Config.swift` → set `googleClientID` to the value from Task 1, Step 4.
-Do not commit this change to any public remote.
+Edit `MeetingBar/Sources/MeetingBarKit/Config.swift` → set `googleClientID` to the value from Task 1, Step 4. Do not commit this to any public remote.
 
 - [ ] **Step 2: Run and connect**
 
-⌘R. Click the menu bar `calendar` icon → **Connect Google Calendar** → complete the Google sign-in + consent in the browser.
+Run: `cd MeetingBar && swift run`
+Click the menu bar `calendar` icon → **Connect Google Calendar**. Your browser opens Google's consent page; sign in and approve. The browser shows "Meeting Bar is connected."
 Expected: the dropdown flips to the authenticated state.
-
-> If the browser completes but the app never receives the code, apply the loopback listener fallback from the Task 11 note: start an `NWListener` on an ephemeral port, set `redirect_uri` to `http://127.0.0.1:<that port>`, and resolve the `code` from the incoming request. Re-run and retry the connect.
 
 - [ ] **Step 3: Verify the happy path**
 
-Create (or confirm) a Google Calendar event on your **primary** calendar, **accepted**, starting within 6 hours, with a Zoom link in the location or description.
-In the app: click **Refresh**.
-Expected: menu bar shows `Title · <countdown>`; dropdown shows the meeting with a **Join Zoom** button. Click it → Zoom opens the meeting.
+Confirm a Google Calendar event on your **primary** calendar, **accepted**, starting within 6 hours, with a Zoom link in the location or description.
+Click **Refresh**.
+Expected: menu bar shows `Title · <countdown>`; dropdown shows the meeting with **Join Zoom**. Click it → Zoom opens.
 
 - [ ] **Step 4: Verify the filters exclude noise**
 
-Confirm none of these appear: a non-Zoom event, an all-day event, a declined event, and an event starting more than 6 hours out.
-Expected: none show; if none are eligible, the menu bar shows only the faint `calendar` icon and the dropdown says "No Zoom meetings in the next 6 hours."
+Confirm none appear: a non-Zoom event, an all-day event, a declined event, an event >6h out. If none are eligible, the menu bar shows only the faint `calendar` icon and the dropdown says "No Zoom meetings in the next 6 hours."
 
 - [ ] **Step 5: Verify persistence**
 
-Quit the app (dropdown → Quit) and relaunch (⌘R).
-Expected: it comes back already authenticated (token loaded from Keychain), no re-login needed.
+Quit (dropdown → Quit) and relaunch (`swift run`). Expected: already authenticated (token from Keychain), no re-login.
 
 - [ ] **Step 6: Final commit**
 
 ```bash
+cd /Users/mh/Thinking/meeting-bar
 git add -A
 git commit -m "chore: meeting-bar v1 verified end to end"
 ```
+
+> **Fallback if the menu bar item doesn't appear under `swift run`:** SwiftUI `MenuBarExtra` from a bundle-less SwiftPM executable is usually fine with `.accessory` policy, but if it misbehaves, switch `MeetingBarApp` to an AppKit `NSStatusItem` created in `AppDelegate.applicationDidFinishLaunching`, hosting `DropdownView` in an `NSPopover`. Same ViewModel/Auth wiring; only the shell changes.
 
 ---
 
 ## Definition of Done
 
-- `cd MeetingBarCore && swift test` — all core tests green.
-- Xcode ⌘U — `CalendarClient` and `MenuBarViewModel` tests green.
+- `cd MeetingBarCore && swift test` — all core tests green (currently 19/19).
+- `cd MeetingBar && swift test` — CalendarClient, LoopbackListener, and MenuBarViewModel tests green.
+- `cd MeetingBar && swift run` launches a Dock-less menu bar app.
 - Manual: connect works, an eligible Zoom meeting shows as `Title · countdown`, Join opens Zoom, the four excluded event types stay hidden, idle shows only the faint icon, and auth persists across relaunch.
