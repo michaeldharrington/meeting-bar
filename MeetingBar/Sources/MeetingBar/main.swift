@@ -1,0 +1,3 @@
+import MeetingBarKit
+
+MeetingBarApp.main()
