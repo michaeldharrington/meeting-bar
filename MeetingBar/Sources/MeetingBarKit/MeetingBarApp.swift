@@ -49,7 +49,12 @@ struct DropdownView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !auth.isAuthenticated {
-                Button("Connect Google Calendar") { Task { try? await auth.authenticate() } }
+                Button("Connect Google Calendar") {
+                    Task {
+                        do { try await auth.authenticate() }
+                        catch { viewModel.errorMessage = "Sign-in failed or timed out. Try again." }
+                    }
+                }
             } else if let next = viewModel.next {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(next.title).font(.headline)

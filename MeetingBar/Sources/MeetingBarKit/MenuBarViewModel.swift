@@ -43,6 +43,8 @@ final class MenuBarViewModel: ObservableObject {
     }
 
     func start() {
+        pollTimer?.invalidate()
+        tickTimer?.invalidate()
         Task { await refresh() }
         pollTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.refresh() }

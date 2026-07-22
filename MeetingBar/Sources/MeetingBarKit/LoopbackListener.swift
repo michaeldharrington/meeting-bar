@@ -5,6 +5,7 @@ import Network
 final class LoopbackListener {
     private var listener: NWListener?
     private var codeContinuation: CheckedContinuation<String, Error>?
+    private var finished = false
 
     /// Starts on an ephemeral 127.0.0.1 port and returns that port number.
     func start() async throws -> UInt16 {
@@ -32,11 +33,28 @@ final class LoopbackListener {
         }
     }
 
-    /// Suspends until the browser hits the redirect, then returns the `code` value.
-    func waitForCode() async throws -> String {
+    /// Suspends until the browser hits the redirect (or the timeout elapses),
+    /// then returns the `code`. Cancels the listener on completion either way.
+    func waitForCode(timeout: TimeInterval = 180) async throws -> String {
         try await withCheckedThrowingContinuation { cont in
             self.codeContinuation = cont
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                self?.finish(with: .failure(AuthManager.AuthError.timedOut))
+            }
         }
+    }
+
+    /// Resumes the waiting continuation exactly once and tears down the listener.
+    private func finish(with result: Result<String, Error>) {
+        guard !finished else { return }
+        finished = true
+        listener?.cancel()
+        listener = nil
+        switch result {
+        case .success(let code): codeContinuation?.resume(returning: code)
+        case .failure(let error): codeContinuation?.resume(throwing: error)
+        }
+        codeContinuation = nil
     }
 
     private func handle(_ connection: NWConnection) {
@@ -59,14 +77,11 @@ final class LoopbackListener {
                 connection.cancel()
             })
 
-            self.listener?.cancel()
-            self.listener = nil
             if let code {
-                self.codeContinuation?.resume(returning: code)
+                self.finish(with: .success(code))
             } else {
-                self.codeContinuation?.resume(throwing: AuthManager.AuthError.noAuthCode)
+                self.finish(with: .failure(AuthManager.AuthError.noAuthCode))
             }
-            self.codeContinuation = nil
         }
     }
 

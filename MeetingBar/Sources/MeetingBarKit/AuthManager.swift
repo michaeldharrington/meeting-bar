@@ -106,7 +106,7 @@ final class AuthManager: ObservableObject {
         let expires_in: Int
     }
 
-    enum AuthError: Error { case notAuthenticated, noAuthCode, tokenRequestFailed, listenerFailed }
+    enum AuthError: Error { case notAuthenticated, noAuthCode, tokenRequestFailed, listenerFailed, timedOut }
 }
 
 extension CharacterSet {
