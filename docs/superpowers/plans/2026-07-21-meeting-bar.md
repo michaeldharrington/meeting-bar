@@ -1026,9 +1026,76 @@ git commit -m "chore: meeting-bar v1 verified end to end"
 
 ---
 
+---
+
+# EventKit Pivot (2026-07-22)
+
+The Google-API path (Tasks 1, 9, 10, 11) is **superseded** — the user's managed Workspace
+domain blocks unverified third-party OAuth apps. We now read the local macOS Calendar via
+EventKit. Tasks 2–8, 12, 13 (core logic, ViewModel, scaffold, UI shell) carry over; the
+Google source layer is replaced. Two pivot tasks below.
+
+## Task P1: Refactor Core onto a source-neutral `CalendarEvent` (TDD)
+
+Replace the Google `RawEvent` shape with a neutral `CalendarEvent`; refactor
+`ZoomLinkExtractor` and `MeetingFilter` to operate on it; delete `RawEvent` and `PKCE`.
+
+**Files (in `MeetingBarCore/`):**
+- Create `Sources/MeetingBarCore/CalendarEvent.swift`
+- Rewrite `Sources/MeetingBarCore/ZoomLinkExtractor.swift`, `Sources/MeetingBarCore/MeetingFilter.swift`
+- Rewrite tests `Tests/MeetingBarCoreTests/ZoomLinkExtractorTests.swift`, `MeetingFilterTests.swift`
+- Delete `Sources/MeetingBarCore/RawEvent.swift`, `Tests/MeetingBarCoreTests/RawEventTests.swift`
+- Delete `Sources/MeetingBarCore/PKCE.swift`, `Tests/MeetingBarCoreTests/PKCETests.swift`
+
+`CalendarEvent`: `id: String`, `title: String?`, `start: Date?`, `end: Date?`,
+`isAllDay: Bool`, `location: String?`, `notes: String?`, `conferenceURLs: [String]`,
+`isAccepted: Bool` (public memberwise init).
+
+`ZoomLinkExtractor.zoomURL(for: CalendarEvent)`: check `conferenceURLs` → `location` →
+`notes` with the existing regex.
+
+`MeetingFilter.eligible(_ events: [CalendarEvent], now:, window:)`: guard `!isAllDay`,
+non-nil `start`/`end`, has Zoom link, `isAccepted`, `end > now`, `start < now+window`;
+map to `Meeting`; sort by start. (Acceptance/all-day are now inputs on `CalendarEvent`,
+resolved by the adapter — the filter no longer parses attendees.)
+
+Expected core suite after P1: ZoomLinkExtractor (5) + MeetingFilter (~4) + Countdown (5)
++ Smoke (1) = ~15 tests, all green. Commit `refactor: core operates on source-neutral CalendarEvent`.
+
+## Task P2: Replace the Google source layer with EventKit
+
+**Files (in `MeetingBar/`):**
+- Rewrite `Package.swift` — `platforms: [.macOS(.v14)]`; add executable `linkerSettings`
+  embedding `Sources/MeetingBar/Info.plist` via `-sectcreate __TEXT __info_plist`.
+- Create `Sources/MeetingBar/Info.plist` — `NSCalendarsFullAccessUsageDescription`,
+  `NSCalendarsUsageDescription`, `CFBundleIdentifier`, `CFBundleName`, `LSUIElement`.
+- Create `Sources/MeetingBarKit/EventKitClient.swift` — `@MainActor ObservableObject`:
+  publishes `EKAuthorizationStatus`, `requestAccess()` via `requestFullAccessToEvents`,
+  `fetchUpcoming(now:window:) -> [CalendarEvent]` over all calendars, and a static
+  `adapt(_ EKEvent) -> CalendarEvent` (resolves accepted from the current-user participant;
+  `url` → `conferenceURLs`).
+- Rewrite `Sources/MeetingBarKit/MeetingBarApp.swift` — `EventKitClient` replaces
+  `AuthManager`; `DropdownView` shows Enable-Access / denied-hint / meeting states; wire
+  the ViewModel's fetch to `EventKitClient.fetchUpcoming` + `MeetingFilter.eligible`;
+  initial wire via `.task` on the label content, re-wire via `.onChange(of: status)`.
+- Delete `AuthManager.swift`, `LoopbackListener.swift`, `CalendarClient.swift`,
+  `TokenStore.swift`, `Config.swift`, and tests `CalendarClientTests.swift`,
+  `LoopbackListenerTests.swift`.
+
+Build the whole change before committing (the intermediate state won't compile). After P2:
+`cd MeetingBar && swift build && swift test` green (MenuBarViewModelTests, 2). `swift run`
+launches Dock-less without crashing. Commit `feat: read calendar via EventKit`.
+
+## Task P3: Review the pivot (spec + quality). Then Task P4: user verification.
+
+---
+
 ## Definition of Done
 
-- `cd MeetingBarCore && swift test` — all core tests green (currently 19/19).
-- `cd MeetingBar && swift test` — CalendarClient, LoopbackListener, and MenuBarViewModel tests green.
-- `cd MeetingBar && swift run` launches a Dock-less menu bar app.
-- Manual: connect works, an eligible Zoom meeting shows as `Title · countdown`, Join opens Zoom, the four excluded event types stay hidden, idle shows only the faint icon, and auth persists across relaunch.
+- `cd MeetingBarCore && swift test` — core tests green (~15 after the pivot).
+- `cd MeetingBar && swift test` — MenuBarViewModel tests green.
+- `cd MeetingBar && swift run` launches a Dock-less menu bar app and triggers the macOS
+  Calendar permission prompt on first Enable.
+- Manual: granting access works; an eligible Zoom meeting shows as `Title · countdown`;
+  Join opens Zoom; non-Zoom / all-day / not-accepted / >6h events stay hidden; idle shows
+  only the faint icon.
