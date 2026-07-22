@@ -4,23 +4,15 @@ public enum ZoomLinkExtractor {
     /// Matches Zoom join (/j/), personal room (/my/), and webinar (/w/) links.
     private static let pattern = #"https://[a-z0-9.-]*zoom\.us/(?:j|my|w)/[^\s"'<>]+"#
 
-    public static func zoomURL(for event: RawEvent) -> URL? {
-        // 1. Structured conference data (first entry point whose URI is a Zoom link).
-        if let entryPoints = event.conferenceData?.entryPoints {
-            for point in entryPoints {
-                if let uri = point.uri, let url = firstMatch(in: uri) {
-                    return url
-                }
-            }
+    public static func zoomURL(for event: CalendarEvent) -> URL? {
+        // 1. Structured conference links (first that matches).
+        for uri in event.conferenceURLs {
+            if let url = firstMatch(in: uri) { return url }
         }
         // 2. Location field.
-        if let location = event.location, let url = firstMatch(in: location) {
-            return url
-        }
-        // 3. Description field.
-        if let description = event.description, let url = firstMatch(in: description) {
-            return url
-        }
+        if let location = event.location, let url = firstMatch(in: location) { return url }
+        // 3. Notes field.
+        if let notes = event.notes, let url = firstMatch(in: notes) { return url }
         return nil
     }
 

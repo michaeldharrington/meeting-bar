@@ -10,20 +10,14 @@ final class MeetingFilterTests: XCTestCase {
                        endOffset: TimeInterval,
                        zoom: Bool = true,
                        allDay: Bool = false,
-                       response: String? = "accepted",
-                       hasAttendees: Bool = true) -> RawEvent {
-        let start = allDay
-            ? EventDate(dateTime: nil, date: "2026-07-22")
-            : EventDate(dateTime: now.addingTimeInterval(startOffset), date: nil)
-        let end = allDay
-            ? EventDate(dateTime: nil, date: "2026-07-23")
-            : EventDate(dateTime: now.addingTimeInterval(endOffset), date: nil)
-        return RawEvent(
-            id: id, summary: "M-\(id)", status: "confirmed",
-            start: start, end: end,
+                       accepted: Bool = true) -> CalendarEvent {
+        CalendarEvent(
+            id: id, title: "M-\(id)",
+            start: allDay ? nil : now.addingTimeInterval(startOffset),
+            end: allDay ? nil : now.addingTimeInterval(endOffset),
+            isAllDay: allDay,
             location: zoom ? "https://acme.zoom.us/j/\(id)" : "https://example.com",
-            description: nil, conferenceData: nil,
-            attendees: hasAttendees ? [Attendee(isSelf: true, responseStatus: response)] : nil
+            notes: nil, conferenceURLs: [], isAccepted: accepted
         )
     }
 
@@ -46,16 +40,10 @@ final class MeetingFilterTests: XCTestCase {
         let events = [
             event(id: "nozoom", startOffset: 3600, endOffset: 7200, zoom: false),
             event(id: "allday", startOffset: 0, endOffset: 0, allDay: true),
-            event(id: "declined", startOffset: 3600, endOffset: 7200, response: "declined"),
-            event(id: "needsAction", startOffset: 3600, endOffset: 7200, response: "needsAction"),
+            event(id: "notAccepted", startOffset: 3600, endOffset: 7200, accepted: false),
             event(id: "toofar", startOffset: 7 * 3600, endOffset: 8 * 3600),
             event(id: "ended", startOffset: -7200, endOffset: -3600),
         ]
         XCTAssertTrue(MeetingFilter.eligible(events, now: now, window: sixHours).isEmpty)
-    }
-
-    func testNoAttendeesCountsAsAccepted() {
-        let events = [event(id: "solo", startOffset: 3600, endOffset: 7200, hasAttendees: false)]
-        XCTAssertEqual(MeetingFilter.eligible(events, now: now, window: sixHours).count, 1)
     }
 }
