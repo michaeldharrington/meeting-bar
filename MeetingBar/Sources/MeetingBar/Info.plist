@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.meetingbar.app</string>
+    <key>CFBundleName</key>
+    <string>Meeting Bar</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Meeting Bar reads your calendar to show your next Zoom meeting in the menu bar.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Meeting Bar reads your calendar to show your next Zoom meeting in the menu bar.</string>
+</dict>
+</plist>

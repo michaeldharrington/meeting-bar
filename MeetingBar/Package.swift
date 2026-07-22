@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "MeetingBar",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v14)],
     dependencies: [
         .package(path: "../MeetingBarCore"),
     ],
@@ -14,7 +14,15 @@ let package = Package(
         ),
         .executableTarget(
             name: "MeetingBar",
-            dependencies: ["MeetingBarKit"]
+            dependencies: ["MeetingBarKit"],
+            linkerSettings: [
+                .unsafeFlags([
+                    "-Xlinker", "-sectcreate",
+                    "-Xlinker", "__TEXT",
+                    "-Xlinker", "__info_plist",
+                    "-Xlinker", "Sources/MeetingBar/Info.plist",
+                ])
+            ]
         ),
         .testTarget(
             name: "MeetingBarKitTests",
