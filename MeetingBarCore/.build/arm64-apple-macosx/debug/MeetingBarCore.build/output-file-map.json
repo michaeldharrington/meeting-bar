@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/master.swiftdeps"
+  },
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/Sources/MeetingBarCore/Placeholder.swift": {
+    "dependencies": "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.d",
+    "object": "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.swift.o",
+    "swiftmodule": "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder~partial.swiftmodule",
+    "swift-dependencies": "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.swiftdeps",
+    "diagnostics": "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.dia"
+  }
+}

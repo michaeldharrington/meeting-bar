@@ -1,0 +1,112 @@
+client:
+  name: basic
+  file-system: device-agnostic
+tools: {}
+targets:
+  "MeetingBarCore-arm64-apple-macosx26.0-debug.module": ["<MeetingBarCore-arm64-apple-macosx26.0-debug.module>"]
+  "MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.module": ["<MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.module>"]
+  "MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.test": ["<MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.test>"]
+  "MeetingBarCoreTests-arm64-apple-macosx26.0-debug.module": ["<MeetingBarCoreTests-arm64-apple-macosx26.0-debug.module>"]
+  "PackageStructure": ["<PackageStructure>"]
+  "main": ["<MeetingBarCore-arm64-apple-macosx26.0-debug.module>"]
+  "test": ["<MeetingBarCore-arm64-apple-macosx26.0-debug.module>","<MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.test>","<MeetingBarCoreTests-arm64-apple-macosx26.0-debug.module>"]
+default: "main"
+nodes:
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/Sources/MeetingBarCore/":
+    is-directory-structure: true
+    content-exclusion-patterns: [".git",".build"]
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/Tests/MeetingBarCoreTests/":
+    is-directory-structure: true
+    content-exclusion-patterns: [".git",".build"]
+commands:
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/sources":
+    tool: write-auxiliary-file
+    inputs: ["<sources-file-list>","/Users/mh/Thinking/meeting-bar/MeetingBarCore/Sources/MeetingBarCore/Placeholder.swift"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/sources"]
+    description: "Write auxiliary file /Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/sources"
+
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/sources":
+    tool: write-auxiliary-file
+    inputs: ["<sources-file-list>","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.derived/runner.swift"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/sources"]
+    description: "Write auxiliary file /Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/sources"
+
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.derived/runner.swift":
+    tool: test-entry-point-tool
+    inputs: []
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.derived/runner.swift"]
+
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.product/Objects.LinkFileList":
+    tool: write-auxiliary-file
+    inputs: ["<link-file-list>","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/runner.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/SmokeTests.swift.o"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.product/Objects.LinkFileList"]
+    description: "Write auxiliary file /Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.product/Objects.LinkFileList"
+
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/sources":
+    tool: write-auxiliary-file
+    inputs: ["<sources-file-list>","/Users/mh/Thinking/meeting-bar/MeetingBarCore/Tests/MeetingBarCoreTests/SmokeTests.swift"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/sources"]
+    description: "Write auxiliary file /Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/sources"
+
+  "/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt":
+    tool: write-auxiliary-file
+    inputs: ["<swift-get-version>","/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"]
+    always-out-of-date: "true"
+    description: "Write auxiliary file /Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+
+  "<MeetingBarCore-arm64-apple-macosx26.0-debug.module>":
+    tool: phony
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCore.swiftmodule"]
+    outputs: ["<MeetingBarCore-arm64-apple-macosx26.0-debug.module>"]
+
+  "<MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.module>":
+    tool: phony
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/runner.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCorePackageTests.swiftmodule"]
+    outputs: ["<MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.module>"]
+
+  "<MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.test>":
+    tool: phony
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.xctest/Contents/MacOS/MeetingBarCorePackageTests"]
+    outputs: ["<MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.test>"]
+
+  "<MeetingBarCoreTests-arm64-apple-macosx26.0-debug.module>":
+    tool: phony
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/SmokeTests.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCoreTests.swiftmodule"]
+    outputs: ["<MeetingBarCoreTests-arm64-apple-macosx26.0-debug.module>"]
+
+  "C.MeetingBarCore-arm64-apple-macosx26.0-debug.module":
+    tool: shell
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/Sources/MeetingBarCore/Placeholder.swift","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/sources"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCore.swiftmodule"]
+    description: "Compiling Swift Module 'MeetingBarCore' (1 sources)"
+    args: ["/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc","-module-name","MeetingBarCore","-emit-dependencies","-emit-module","-emit-module-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCore.swiftmodule","-output-file-map","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/output-file-map.json","-parse-as-library","-incremental","-c","@/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/sources","-I","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules","-target","arm64-apple-macosx13.0","-incremental","-enable-batch-mode","-serialize-diagnostics","-index-store-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/index/store","-Onone","-enable-testing","-j12","-DSWIFT_PACKAGE","-DDEBUG","-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE","-module-cache-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/ModuleCache","-parseable-output","-parse-as-library","-emit-objc-header","-emit-objc-header-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/include/MeetingBarCore-Swift.h","-swift-version","5","-plugin-path","/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing","-sdk","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks","-I","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-L","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-g","-Xcc","-isysroot","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk","-Xcc","-F","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks","-Xcc","-F","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks","-Xcc","-fPIC","-Xcc","-g","-package-name","meetingbarcore"]
+
+  "C.MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.module":
+    tool: shell
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.derived/runner.swift","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCoreTests.swiftmodule","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/sources"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/runner.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCorePackageTests.swiftmodule"]
+    description: "Compiling Swift Module 'MeetingBarCorePackageTests' (1 sources)"
+    args: ["/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc","-module-name","MeetingBarCorePackageTests","-emit-dependencies","-emit-module","-emit-module-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCorePackageTests.swiftmodule","-output-file-map","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/output-file-map.json","-parse-as-library","-incremental","-c","@/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/sources","-I","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules","-target","arm64-apple-macosx13.0","-incremental","-enable-batch-mode","-serialize-diagnostics","-index-store-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/index/store","-Onone","-enable-testing","-Xfrontend","-enable-cross-import-overlays","-j12","-DSWIFT_PACKAGE","-DDEBUG","-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE","-module-cache-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/ModuleCache","-parseable-output","-parse-as-library","-emit-objc-header","-emit-objc-header-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/include/MeetingBarCorePackageTests-Swift.h","-plugin-path","/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing","-sdk","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks","-I","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-L","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-g","-Xcc","-isysroot","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk","-Xcc","-F","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks","-Xcc","-F","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks","-Xcc","-fPIC","-Xcc","-g","-package-name","meetingbarcore"]
+
+  "C.MeetingBarCorePackageTests-arm64-apple-macosx26.0-debug.test":
+    tool: shell
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCore.build/Placeholder.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.build/runner.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/SmokeTests.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.product/Objects.LinkFileList"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.xctest/Contents/MacOS/MeetingBarCorePackageTests"]
+    description: "Linking ./.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.xctest/Contents/MacOS/MeetingBarCorePackageTests"
+    args: ["/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc","-L","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug","-o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.xctest/Contents/MacOS/MeetingBarCorePackageTests","-module-name","MeetingBarCorePackageTests","-Xlinker","-no_warn_duplicate_libraries","-Xlinker","-bundle","-Xlinker","-rpath","-Xlinker","@loader_path/../../../","@/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCorePackageTests.product/Objects.LinkFileList","-Xlinker","-rpath","-Xlinker","/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-6.2/macosx","-target","arm64-apple-macosx14.0","-Xlinker","-add_ast_path","-Xlinker","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCore.swiftmodule","-Xlinker","-add_ast_path","-Xlinker","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCorePackageTests.swiftmodule","-Xlinker","-add_ast_path","-Xlinker","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCoreTests.swiftmodule","-plugin-path","/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing","-sdk","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks","-I","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-L","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-g"]
+
+  "C.MeetingBarCoreTests-arm64-apple-macosx26.0-debug.module":
+    tool: shell
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/Tests/MeetingBarCoreTests/SmokeTests.swift","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCore.swiftmodule","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/sources"]
+    outputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/SmokeTests.swift.o","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCoreTests.swiftmodule"]
+    description: "Compiling Swift Module 'MeetingBarCoreTests' (1 sources)"
+    args: ["/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc","-module-name","MeetingBarCoreTests","-emit-dependencies","-emit-module","-emit-module-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules/MeetingBarCoreTests.swiftmodule","-output-file-map","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/output-file-map.json","-parse-as-library","-incremental","-c","@/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/MeetingBarCoreTests.build/sources","-I","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/Modules","-target","arm64-apple-macosx14.0","-incremental","-enable-batch-mode","-serialize-diagnostics","-index-store-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/index/store","-Onone","-enable-testing","-Xfrontend","-enable-cross-import-overlays","-j12","-DSWIFT_PACKAGE","-DDEBUG","-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE","-module-cache-path","/Users/mh/Thinking/meeting-bar/MeetingBarCore/.build/arm64-apple-macosx/debug/ModuleCache","-parseable-output","-parse-as-library","-swift-version","5","-plugin-path","/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing","-sdk","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks","-F","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks","-I","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-L","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib","-g","-Xcc","-isysroot","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk","-Xcc","-F","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks","-Xcc","-F","-Xcc","/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks","-Xcc","-fPIC","-Xcc","-g","-package-name","meetingbarcore"]
+
+  "PackageStructure":
+    tool: package-structure-tool
+    inputs: ["/Users/mh/Thinking/meeting-bar/MeetingBarCore/Sources/MeetingBarCore/","/Users/mh/Thinking/meeting-bar/MeetingBarCore/Tests/MeetingBarCoreTests/","/Users/mh/Thinking/meeting-bar/MeetingBarCore/Package.swift","/Users/mh/Thinking/meeting-bar/MeetingBarCore/Package.resolved"]
+    outputs: ["<PackageStructure>"]
+    description: "Planning build"
+    allow-missing-inputs: true
+
