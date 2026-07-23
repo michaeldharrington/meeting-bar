@@ -1,5 +1,10 @@
 # Meeting Bar Implementation Plan
 
+> **Note:** Tasks 1 and 9–11 (Google Calendar API / OAuth) were superseded during
+> implementation. The shipped app reads the local macOS Calendar via EventKit — see
+> the **EventKit Pivot** section near the end. The current design lives in
+> `docs/superpowers/specs/2026-07-21-meeting-bar-design.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A native macOS menu bar app that shows the next accepted Zoom meeting on the primary Google Calendar as `Title · countdown`, with a dropdown to join.
@@ -53,7 +58,7 @@ Go to https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
 APIs & Services → **OAuth consent screen** → User type **External** → Create.
 Fill App name `Meeting Bar`, your email for support + developer contact → Save and Continue.
 On **Scopes**: Add `https://www.googleapis.com/auth/calendar.readonly` → Save and Continue.
-On **Test users**: add your own Google address (`me@michaeldharrington.com`) → Save.
+On **Test users**: add your own Google address (`you@example.com`) → Save.
 Leave publishing status as **Testing** (no verification review needed for personal use).
 
 - [ ] **Step 4: Create an OAuth client ID (Desktop app)**

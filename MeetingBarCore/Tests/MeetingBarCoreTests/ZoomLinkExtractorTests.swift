@@ -38,4 +38,15 @@ final class ZoomLinkExtractorTests: XCTestCase {
         XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event(notes: "no link here")))
         XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event()))
     }
+
+    func testRejectsLookalikeDomains() {
+        XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event(location: "https://evilzoom.us/j/1")))
+        XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event(location: "https://notzoom.us/j/1")))
+        XCTAssertNil(ZoomLinkExtractor.zoomURL(for: event(location: "https://zoom.us.evil.com/j/1")))
+    }
+
+    func testAcceptsRealZoomHosts() {
+        XCTAssertEqual(ZoomLinkExtractor.zoomURL(for: event(location: "https://zoom.us/j/1"))?.host, "zoom.us")
+        XCTAssertEqual(ZoomLinkExtractor.zoomURL(for: event(location: "https://acme.zoom.us/j/2"))?.host, "acme.zoom.us")
+    }
 }

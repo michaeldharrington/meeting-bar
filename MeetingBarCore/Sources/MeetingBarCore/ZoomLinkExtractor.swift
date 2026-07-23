@@ -21,7 +21,12 @@ public enum ZoomLinkExtractor {
         else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         guard let match = regex.firstMatch(in: text, range: range),
-              let matchRange = Range(match.range, in: text) else { return nil }
-        return URL(string: String(text[matchRange]))
+              let matchRange = Range(match.range, in: text),
+              let url = URL(string: String(text[matchRange])),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(),
+              host == "zoom.us" || host.hasSuffix(".zoom.us")
+        else { return nil }
+        return url
     }
 }
