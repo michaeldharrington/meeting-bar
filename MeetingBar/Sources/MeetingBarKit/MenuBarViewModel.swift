@@ -38,7 +38,7 @@ final class MenuBarViewModel: ObservableObject {
             errorMessage = nil
             update(meetings: meetings, now: Date())
         } catch {
-            errorMessage = "Couldn't reach Google Calendar."
+            errorMessage = "Couldn't read your calendar."
         }
     }
 

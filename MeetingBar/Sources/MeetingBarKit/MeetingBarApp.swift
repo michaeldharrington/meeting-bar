@@ -26,6 +26,7 @@ public struct MeetingBarApp: App {
                 Text(text)
             } else {
                 Image(systemName: "calendar")
+                    .foregroundStyle(.secondary)
             }
         }
         .task {

@@ -15,6 +15,7 @@ let package = Package(
         .executableTarget(
             name: "MeetingBar",
             dependencies: ["MeetingBarKit"],
+            exclude: ["Info.plist"],
             linkerSettings: [
                 .unsafeFlags([
                     "-Xlinker", "-sectcreate",
