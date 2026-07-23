@@ -1,0 +1,16 @@
+# Swift Package Manager
+.build/
+*.o
+*.d
+Package.resolved
+
+# macOS
+.DS_Store
+
+# Xcode user data (if the package is ever opened in Xcode)
+xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# Local editor / tooling config
+.claude/
